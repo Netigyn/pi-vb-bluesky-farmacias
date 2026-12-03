@@ -1,0 +1,22 @@
+# Segredos e dados: NUNCA vão para o GitHub
+.env
+.env.*
+dados/
+resultados/
+*.tsv
+*.csv
+*.parcial
+*.tar.gz
+
+# Python / ambiente
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Streamlit (segredos locais do painel)
+dashboard/.streamlit/secrets.toml
+
+# Editor
+.vscode/
+.idea/

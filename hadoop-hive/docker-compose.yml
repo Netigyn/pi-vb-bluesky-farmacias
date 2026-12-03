@@ -1,0 +1,105 @@
+# PI V-B - HDFS + Hive (versão enxuta: sem Trino, Superset e PostgreSQL)
+# Tudo escuta só em 127.0.0.1 (não fica exposto na rede).
+name: pi-vb
+
+x-hadoop-env: &hadoop-env
+  CORE-SITE.XML_fs.defaultFS: hdfs://namenode:8020
+  HDFS-SITE.XML_dfs.namenode.rpc-address: namenode:8020
+  HDFS-SITE.XML_dfs.namenode.name.dir: file:///hadoop/dfs/name
+  HDFS-SITE.XML_dfs.datanode.data.dir: file:///hadoop/dfs/data
+  HDFS-SITE.XML_dfs.replication: "1"
+  HDFS-SITE.XML_dfs.permissions.enabled: "false"
+  HDFS-SITE.XML_dfs.namenode.datanode.registration.ip-hostname-check: "false"
+  HDFS-SITE.XML_dfs.client.use.datanode.hostname: "true"
+  HDFS-SITE.XML_dfs.datanode.use.datanode.hostname: "true"
+
+services:
+  namenode:
+    build: ./hadoop
+    image: pi-vb/hadoop:3.3.6
+    container_name: namenode
+    hostname: namenode
+    command:
+      - bash
+      - -c
+      - "[ -f /hadoop/dfs/name/current/VERSION ] || hdfs namenode -format -nonInteractive -force; exec hdfs namenode"
+    environment:
+      <<: *hadoop-env
+      HADOOP_HEAPSIZE_MAX: 512m
+    volumes:
+      - hdfs_namenode:/hadoop/dfs/name
+      - ${DADOS_DIR:-../dados}:/dados:ro
+    ports:
+      - "127.0.0.1:9870:9870"
+    mem_limit: 900m
+    healthcheck:
+      test: ["CMD-SHELL", "hdfs dfs -ls / >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 20s
+      retries: 30
+      start_period: 30s
+    networks: [pi]
+
+  datanode:
+    build: ./hadoop
+    image: pi-vb/hadoop:3.3.6
+    container_name: datanode
+    hostname: datanode
+    command: ["hdfs", "datanode"]
+    environment:
+      <<: *hadoop-env
+      HADOOP_HEAPSIZE_MAX: 384m
+    volumes:
+      - hdfs_datanode:/hadoop/dfs/data
+    mem_limit: 700m
+    depends_on:
+      namenode:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "hdfs dfsadmin -report 2>/dev/null | grep -q 'Live datanodes (1)'"]
+      interval: 10s
+      timeout: 30s
+      retries: 30
+      start_period: 30s
+    networks: [pi]
+
+  hive:
+    build: ./hive
+    image: pi-vb/hive:4.0.1
+    container_name: hive
+    hostname: hive
+    environment:
+      SERVICE_NAME: hiveserver2
+      HADOOP_CLIENT_OPTS: "-Xmx1g"
+      SERVICE_OPTS: >-
+        -Dhive.metastore.warehouse.dir=hdfs://namenode:8020/user/hive/warehouse
+        -Dhive.server2.enable.doAs=false
+        -Dhive.server2.thrift.bind.host=0.0.0.0
+        -Dhive.execution.engine=tez
+        -Dtez.local.mode=true
+        -Dtez.runtime.optimize.local.fetch=true
+        -Dhive.exec.mode.local.auto=true
+        -Djavax.jdo.option.ConnectionURL=jdbc:derby:;databaseName=/opt/hive/metastore/metastore_db;create=true
+    volumes:
+      - hive_meta:/opt/hive/metastore
+      - ./sql:/sql:ro
+      - ./hive/conf/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./hive/conf/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    ports:
+      - "127.0.0.1:10000:10000"
+      - "127.0.0.1:10002:10002"
+    mem_limit: 2200m
+    depends_on:
+      datanode:
+        condition: service_healthy
+    networks: [pi]
+
+networks:
+  pi:
+    name: pi-vb-net      # sem sublinhado (o Java recusa "_" em nomes de host)
+    driver: bridge
+
+volumes:
+  hdfs_namenode:
+  hdfs_datanode:
+  hive_meta:
