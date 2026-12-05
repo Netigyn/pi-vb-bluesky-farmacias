@@ -39,6 +39,8 @@ resultados/csv/*.csv
 dashboard/app.py  (Streamlit)
 ```
 
+As camadas seguem o modelo medalhão (bronze, prata e ouro): o bruto (`/pi/bruto`) corresponde à bronze, o tratado (`/pi/tratado` e as tabelas ORC) à prata, e as consultas C0 a C7 (CSV de totais) à ouro.
+
 ## Estrutura do repositório
 
 - `coleta/coletor.py`: coleta pela API oficial do Bluesky, com senha de app digitada no terminal.
