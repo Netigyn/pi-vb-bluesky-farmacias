@@ -215,6 +215,25 @@ def coletar(termo, inicio, fim, token, guardar, estado):
         estado["falhas"].append(f"{termo} {inicio:%d/%m/%Y}: dia com mais publicações que o limite")
 
 
+def remover_repetidas(registros):
+    """Mesmo autor repetindo o mesmo texto (propaganda, robôs): fica só a mais antiga.
+
+    Os termos e assuntos da repetida são somados à que ficou. Devolve
+    (lista de publicações únicas, quantidade de repetidas removidas).
+    Rodar de novo sobre o resultado não muda nada (idempotente).
+    """
+    unicos, repetidas = {}, 0
+    for registro in sorted(registros, key=lambda r: (r["data"], r["hora"], r["id"])):
+        chave = (registro["autor"], registro["texto"].casefold())
+        if chave in unicos:
+            unicos[chave]["termos"] |= registro["termos"]
+            unicos[chave]["assuntos"] |= registro["assuntos"]
+            repetidas += 1
+        else:
+            unicos[chave] = registro
+    return list(unicos.values()), repetidas
+
+
 def main():
     token = entrar()
     salt = preparar_pasta()
@@ -271,17 +290,7 @@ def main():
         interrompida = True
         print("\nMuitas falhas seguidas: coleta interrompida.")
 
-    # mesmo autor repetindo o mesmo texto (propaganda, robôs): fica só a mais antiga
-    unicos, repetidas = {}, 0
-    for registro in sorted(registros.values(), key=lambda r: (r["data"], r["hora"], r["id"])):
-        chave = (registro["autor"], registro["texto"].casefold())
-        if chave in unicos:
-            unicos[chave]["termos"] |= registro["termos"]
-            unicos[chave]["assuntos"] |= registro["assuntos"]
-            repetidas += 1
-        else:
-            unicos[chave] = registro
-    finais = list(unicos.values())
+    finais, repetidas = remover_repetidas(registros.values())
     if not finais:
         sys.exit("Nada foi coletado; nenhum arquivo foi gravado.")
 

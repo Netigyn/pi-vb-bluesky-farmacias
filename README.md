@@ -154,7 +154,39 @@ Uma publicação pode ter mais de um assunto.
 python3 -m unittest discover -s tests -v
 ```
 
-Os testes cobrem as máscaras de privacidade, o código pseudonimizado dos autores e a classificação de assunto e tipo.
+Os testes cobrem as máscaras de privacidade, o código pseudonimizado dos autores, a classificação de assunto e tipo
+e a remoção de publicações repetidas (inclusive rodar duas vezes e obter o mesmo resultado). São frases inventadas, sem dado real.
+
+## Qualidade e governança
+
+**Responsável e finalidade.** Giancarlo Neves da Cruz é o responsável pelos dados. A finalidade é acadêmica
+(Projeto Integrador V-B, PUC Goiás): estudar o que se diz no Bluesky sobre preço e falta de remédio, tendo o
+BuscaDrogaria como caso de uso. Os dados não são usados para outra finalidade nem para identificar pessoas.
+
+**Origem do dado.** Todos os dados são reais e públicos, vindos da API oficial de busca do Bluesky.
+Não há dados de demonstração nem sintéticos neste projeto, então não existe mistura entre os dois.
+
+**Regras de descarte, na ordem em que acontecem** (cada publicação cai no primeiro motivo que se aplica):
+
+1. *Vazia* (`coletor.py`): texto em branco depois de mascarar links e dados pessoais.
+2. *Sem data válida* (`coletor.py`): `createdAt` ausente ou fora de ±2 dias da janela; nesse caso usa-se `indexedAt`, e sem nenhuma das duas a publicação é descartada.
+3. *Repetida* (`coletor.py`): a mesma publicação achada por mais de uma busca conta uma vez (a chave é o código da URI); e o mesmo autor com o mesmo texto também conta uma vez, e fica a mais antiga.
+4. *Fora do tema* (`filtrar.py`): nenhum sinal de assunto perto de uma palavra de remédio ou farmácia.
+
+A identidade da publicação é um código HMAC-SHA256 da URI com salt secreto, então ela não revela o autor e
+serve de chave estável.
+
+**Aproveitamento da coleta de 30/11/2026.** A busca encontrou 4.691 publicações: 13 vazias e 359 repetidas
+foram removidas (restaram 4.319 no arquivo bruto) e o filtro por tema mantém 2.572 (55% do que foi
+encontrado); 1.747 ficam de fora por não falarem do tema. Os dois scripts imprimem esses contadores ao
+terminar; se o aproveitamento cair muito numa nova coleta, vale investigar antes de usar os números.
+
+**Reprocessamento.** O arquivo bruto nunca é alterado: `filtrar.py` sempre lê o bruto mais recente e grava um
+`tratadas_*.tsv` novo. As tabelas do Hive são apagadas e recriadas a cada `carregar.sh`, então repetir o
+passo a passo dá o mesmo resultado (o `carregar.sh` também troca os arquivos que já estavam no HDFS).
+
+**Acesso.** O dado bruto (com texto das publicações) fica só na máquina local, em `dados/`. O painel lê apenas
+CSV de totais, sem publicação, autor ou posição individual. O HDFS e o Hive rodam em Docker, só na máquina local.
 
 ## Privacidade e LGPD
 

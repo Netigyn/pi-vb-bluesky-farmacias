@@ -89,5 +89,46 @@ class ClassificacaoDoFiltro(unittest.TestCase):
         self.assertEqual(finais[0]["tipo"], "noticia_anuncio")
 
 
+def _registro(id_, autor, texto, data="2026-10-01", hora=10, termos=("a",), assuntos=("preco",)):
+    return {"id": id_, "autor": autor, "texto": texto, "data": data, "hora": hora,
+            "termos": set(termos), "assuntos": set(assuntos)}
+
+
+class RemocaoDeRepetidas(unittest.TestCase):
+    def test_mesmo_autor_e_mesmo_texto_fica_so_a_mais_antiga(self):
+        antiga = _registro("1", "A", "remédio caro", data="2026-10-01")
+        nova = _registro("2", "A", "remédio caro", data="2026-10-05")
+        unicos, repetidas = coletor.remover_repetidas([nova, antiga])
+        self.assertEqual(repetidas, 1)
+        self.assertEqual([r["id"] for r in unicos], ["1"])
+
+    def test_maiuscula_e_minuscula_contam_como_o_mesmo_texto(self):
+        unicos, repetidas = coletor.remover_repetidas([
+            _registro("1", "A", "Remédio Caro"), _registro("2", "A", "remédio caro", hora=11)])
+        self.assertEqual((len(unicos), repetidas), (1, 1))
+
+    def test_autor_diferente_ou_texto_diferente_nao_e_repetida(self):
+        unicos, repetidas = coletor.remover_repetidas([
+            _registro("1", "A", "remédio caro"),
+            _registro("2", "B", "remédio caro"),
+            _registro("3", "A", "remédio barato")])
+        self.assertEqual((len(unicos), repetidas), (3, 0))
+
+    def test_termos_e_assuntos_da_repetida_sao_somados(self):
+        unicos, _ = coletor.remover_repetidas([
+            _registro("1", "A", "falta remédio", termos=("t1",), assuntos=("falta",)),
+            _registro("2", "A", "falta remédio", hora=11, termos=("t2",), assuntos=("preco",))])
+        self.assertEqual(unicos[0]["termos"], {"t1", "t2"})
+        self.assertEqual(unicos[0]["assuntos"], {"falta", "preco"})
+
+    def test_rodar_duas_vezes_da_o_mesmo_resultado(self):
+        entrada = [_registro("1", "A", "x"), _registro("2", "A", "x", hora=11),
+                   _registro("3", "B", "y")]
+        primeira, _ = coletor.remover_repetidas(entrada)
+        segunda, repetidas = coletor.remover_repetidas(primeira)
+        self.assertEqual(repetidas, 0)
+        self.assertEqual([r["id"] for r in primeira], [r["id"] for r in segunda])
+
+
 if __name__ == "__main__":
     unittest.main()
